@@ -27,20 +27,6 @@ def set_log_level(level: int):
     global CURRENT_LOG_LEVEL
     CURRENT_LOG_LEVEL = level
 
-@contextlib.contextmanager
-def temp_log_level(level: int):
-    """
-    Context manager to temporarily set the log level.
-    Used by meta-commands like 'network'.
-    """
-    global CURRENT_LOG_LEVEL
-    original_level = CURRENT_LOG_LEVEL
-    try:
-        set_log_level(level)
-        yield
-    finally:
-        set_log_level(original_level)
-
 def log_debug(message: str):
     """Logs a verbose message (only visible with --verbose)."""
     if CURRENT_LOG_LEVEL <= LogLevels.DEBUG:

@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dpkg-dev \
+            pandoc \
+            python3 \
+            python3-pytest \
+            python3-typer \
+            python3-rich \
+            python3-yaml \
+            python3-requests \
+            python3-pil
+
+      - name: Run unit tests
+        run: PYTHONPATH=. pytest -m "not integration" -v
+
+      - name: Build .deb package
+        run: ./scripts/build_deb.sh
+
+      - name: Verify .deb package
+        run: |
+          DEB_FILE=$(ls debox_*_all.deb)
+          dpkg-deb --info "$DEB_FILE"
+          dpkg-deb --contents "$DEB_FILE"
+          sha256sum -c SHA256SUMS

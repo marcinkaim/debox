@@ -2,8 +2,8 @@
 title: DEBOX.YML
 section: 5
 header: Debox Configuration File
-footer: Debox 0.1.0
-date: December 2025
+footer: Debox 0.6.0
+date: December 2026
 ...
 
 # NAME
@@ -86,12 +86,21 @@ Defines how the application is executed.
 **prepend_exec_args** (list of strings, optional)
 :   List of arguments prepended to the command. Useful for flags like --ozone-platform=wayland.
 
+**pids_limit** (integer, optional, default: 16384)
+:   Maximum number of processes and threads allowed inside the container (`--pids-limit`). Set to `-1` for unlimited (bounded by host user/kernel limits).
+
+**shm_size** (string, optional, default: "1g")
+:   Maximum size of the in-memory `/dev/shm` tmpfs inside the container (`--shm-size`, e.g., `"512m"`, `"1g"`, `"2g"`). Useful for Chromium/Playwright workloads.
+
 ## Integration Section (integration)
 
 Controls desktop environment integration.
 
 **desktop_integration** (boolean, optional, default: true)
 :   If true, .desktop files and icons will be exported to the host.
+
+**startup_wm_class** (string, optional)
+:   Overrides `StartupWMClass` in exported `.desktop` files so desktop docks/taskbars match running application windows to their launchers.
 
 **aliases** (dictionary, optional)
 :   Map of command aliases to create in ~/.local/bin/. Key is the command inside container, value is the alias name on host.
@@ -137,25 +146,14 @@ Controls container security and hardware access.
 **devices** (list of strings, optional)
 :   List of specific device paths to pass to the container (e.g., ["/dev/bus/usb/001/002"]).
 
-## Security Section (security)
-
-Controls cryptographic identity and isolation.
-
-**gpg_key_id** (string, optional)
-:   The ID (hash) of a GPG key residing on the host. If specified, this key (public and secret) is exported to a strictly isolated temporary keyring and mounted into the container at `~/.gnupg`.
-:   This allows signing commits (e.g., in VS Code) without exposing the entire host keyring.
-
 ## Lifecycle Section (lifecycle)
 
 Controls scripts executed at specific points in the container's lifecycle.
 
 **post_install** (string, optional)
 :   A shell script (Bash) to be executed inside the container immediately after it is created and desktop integration is applied.
-:   Useful for instance-specific configuration that should not be baked into the image (e.g., setting global Git user config, installing VS Code extensions, cloning specific repositories).
+:   Useful for instance-specific configuration that should not be baked into the image (e.g., setting global Git user config and SSH commit signing, installing VS Code extensions, cloning specific repositories).
 :   The script is executed as the container's default user.
-
-**Implicit Environment Variables**
-:   If a GPG key is defined in the `security` section, Debox automatically injects the `DEBOX_GPG_KEY_ID` environment variable into the container. This variable is available during the `post_install` hook and normal runtime, facilitating automated GPG configuration scripts.
 
 # EXAMPLES
 
@@ -178,7 +176,7 @@ integration:
   aliases: {"mc": "mc-debox"}
 ```
 
-VS Code with automated Git identity setup:
+VS Code with SSH agent forwarding and automated Git SSH commit signing:
 
 ```yaml
 version: 1
@@ -186,16 +184,29 @@ app_name: "VS Code (Project X)"
 container_name: "debox-vscode-projx"
 image:
   base: "localhost:5000/debox-base-vscode:latest"
-security:
-  gpg_key_id: "0123456789ABCDEF..."
+storage:
+  volumes:
+    - "~/.ssh/id_ed25519_sign.pub:/home/user1/.ssh/id_ed25519_sign.pub:ro"
+    - "~/.ssh/known_hosts:/home/user1/.ssh/known_hosts:ro"
+    - "~/.ssh/config:/home/user1/.ssh/config:ro"
+    - "/run/user/1000/keyring/ssh:/run/user/1000/keyring/ssh"
+runtime:
+  default_exec: "code"
+  pids_limit: 16384
+  shm_size: "1g"
+  environment:
+    GIT_USER_NAME: "User1"
+    GIT_USER_EMAIL: "user1@example.com"
+    SSH_AUTH_SOCK: "/run/user/1000/keyring/ssh"
 lifecycle:
   post_install: |
-    git config --global user.name "User1"
-    git config --global user.email "user1@example.com"
-    if [ -n "$DEBOX_GPG_KEY_ID" ]; then
-      git config --global user.signingkey "$DEBOX_GPG_KEY_ID"
-      git config --global commit.gpgsign true
-    fi
+    git config --global user.name "$GIT_USER_NAME"
+    git config --global user.email "$GIT_USER_EMAIL"
+    git config --global gpg.format ssh
+    git config --global user.signingkey "$HOME/.ssh/id_ed25519_sign.pub"
+    git config --global commit.gpgsign true
+    echo "$GIT_USER_EMAIL $(cat "$HOME/.ssh/id_ed25519_sign.pub")" > "$HOME/allowed_signers"
+    git config --global gpg.ssh.allowedSignersFile "$HOME/allowed_signers"
 ```
 
 # SEE ALSO

@@ -64,8 +64,8 @@ def upgrade_app(container_name: str):
 
         log_info(f"\n✅ Upgrade complete. Image '{image_tag}' has been updated.")
 
-    except SystemExit as e:
-        pass
+    except SystemExit:
+        raise
     except Exception as e:
         log_error(f"Upgrade failed: {e}", exit_program=True)
     finally:

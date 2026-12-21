@@ -35,17 +35,17 @@ sudo apt install git pandoc dpkg-dev
 Clone the repository:
 
 ```bash
-git clone [https://github.com/marcinkaim/debox.git](https://github.com/marcinkaim/debox.git)
+git clone git@github.com:marcinkaim/debox.git
 cd debox
 ```
 
-Run the build script:
+Run the build script (or `make build`):
 
 ```bash
-./build_deb.sh
+./scripts/build_deb.sh
 ```
 
-Upon success, the package `debox_0.5.5-1_all.deb` will be created in the project root directory.
+Upon success, the package `debox_0.6.0-1_all.deb` and `SHA256SUMS` will be created in the project root directory.
 
 ## 🚀 Installation
 
@@ -63,7 +63,7 @@ Once you have built the package (or downloaded it from **Releases**), install it
 
 ```bash
 # Install the package (resolves Python dependencies automatically)
-sudo apt install ./debox_0.5.5-1_all.deb
+sudo apt install ./debox_0.6.0-1_all.deb
 ```
 
 ### Verification
@@ -103,7 +103,7 @@ debox image build base.yml
 
 Create a config file for an application, e.g., `firefox.yml`:
 
-```bash
+```yaml
 version: 1
 app_name: "Firefox"
 container_name: "debox-firefox"
@@ -143,36 +143,29 @@ debox remove debox-firefox
 # Use --purge to remove config and registry backup
 debox remove debox-firefox --purge
 ```
-- Reinstall (Force rebuild): `debox reinstall debox-firefox`
+- Reinstall (Force rebuild or apply modified YAML):
+```bash
+debox reinstall debox-firefox
+debox reinstall debox-firefox --config firefox.yml
+```
 - Upgrade (In-place update): Updates packages inside the container without rebuilding the image.
 ```bash
 debox upgrade debox-firefox
 ```
 - Repair (Fix container): `debox repair debox-firefox`
-
-### Configuration Management
-
-You can modify settings without editing YAML files manually.
-
-1. Change a setting:
-```bash
-debox configure debox-firefox --key permissions.network --set false
-```
-
-2. Apply changes:
-Debox intelligently decides whether to rebuild the image, recreate the container, or just update desktop integration.
-```bash
-debox apply debox-firefox
-```
+- Safe prune (Clean unused non-Debox Podman resources): `debox safe-prune`
 
 ### Image Management
 
-Debox uses a local registry (localhost:5000) to backup your images.
+Debox uses a local registry (`localhost:5000`) to back up your images.
 
+- **Build shared base image:** `debox image build base.yml`
 - **List backed-up images:** `debox image list`
-- **Clean up storage:** `debox image prune`
-- **Restore deleted app:** `debox image restore debox-firefox`
+- **Push image to registry:** `debox image push debox-firefox`
 - **Pull image to cache:** `debox image pull debox-firefox`
+- **Remove image from registry:** `debox image rm debox-firefox`
+- **Clean up storage:** `debox image prune`
+- **Restore deleted app:** `debox image restore debox-firefox` (or `--all`)
 
 ## ⚙️ Configuration Reference (YAML)
 
@@ -186,48 +179,48 @@ A valid `config.yml` consists of the following sections:
 `image`
 Defines how the image is built.
 
-- `base`: Source image (e.g., debian:latest or localhost/debox-base:latest).
+- `base`: Source image (e.g., `debian:latest` or `localhost/debox-base:latest`).
 - `packages`: List of apt packages to install.
-- `local_debs`: List of paths to local .deb files to install.
+- `local_debs`: List of paths to local `.deb` files to install.
 - `repositories`: List of external APT repositories.
-- `debian_components`: List of Debian components (e.g. contrib, non-free).
+- `debian_components`: List of Debian components (e.g., `contrib`, `non-free`).
+- `apt_target_release`: Optional APT target release (e.g., `trixie-backports`).
 
 `storage`
 Defines volume mounts.
 
-- volumes: List of mounts in format host_path:container_path or host_path:container_path:ro.
+- `volumes`: List of mounts in format `host_path:container_path` or `host_path:container_path:ro`.
 
 `runtime`
 
-- default_exec: Command to run by default.
-- interactive: Set to true for CLI apps (mc, htop) to enable TTY.
-- environment: Dictionary of environment variables.
-- prepend_exec_args: List of flags to prepend to the command.
+- `default_exec`: Command to run by default.
+- `interactive`: Set to `true` for CLI apps (`mc`, `htop`) to enable TTY.
+- `environment`: Dictionary of environment variables.
+- `prepend_exec_args`: List of flags to prepend to the command.
+- `pids_limit`: Maximum number of container processes/threads (`--pids-limit`). Defaults to `16384`; set to `-1` for unlimited.
+- `shm_size`: Size cap for `/dev/shm` (`--shm-size`). Defaults to `"1g"`.
 
 `integration`
 
-- desktop_integration: Enable/disable .desktop file export.
-- aliases: Map of command aliases to create on host.
-- skip_names: List of .desktop files to ignore (prevent menu clutter).
-- skip_categories: List of desktop categories to ignore.
+- `desktop_integration`: Enable/disable `.desktop` file export.
+- `startup_wm_class`: Override `StartupWMClass` in exported `.desktop` files.
+- `aliases`: Map of command aliases to create in `~/.local/bin/`.
+- `skip_names`: List of `.desktop` files or app names to ignore.
+- `skip_categories`: List of desktop categories to ignore.
 
 `permissions`
 
-Booleans to enable/disable access: `network`, `gpu`, `sound`, `webcam`, `microphone`, `bluetooth`, `printers`, `host_opener`.
-
-`security`
-Controls cryptographic identity and isolation.
-
-- `gpg_key_id`: The ID of a GPG key residing on the host. If specified, this key (public and secret) is exported to a strictly isolated temporary keyring mounted at `~/.gnupg` inside the container.
+- Booleans to enable/disable access: `network`, `gpu`, `sound`, `webcam`, `microphone`, `bluetooth`, `printers`, `system_dbus`, `host_opener`.
+- `devices`: Optional list of explicit host device paths to pass to the container.
 
 `lifecycle`
 Controls scripts executed at specific points in the container's lifecycle.
 
-- `post_install`: A shell script (Bash) to be executed inside the container immediately after it is created and desktop integration is applied. Useful for instance-specific configuration (e.g., git config, installing extensions).
+- `post_install`: A shell script (Bash) to be executed inside the container immediately after it is created and desktop integration is applied. Useful for instance-specific configuration (e.g., git config, SSH commit signing, installing extensions).
 
 ### Examples
 
-VS Code with automated Git identity setup:
+VS Code with SSH agent forwarding and automated Git SSH commit signing:
 
 ```yaml
 version: 1
@@ -235,20 +228,45 @@ app_name: "VS Code (Project X)"
 container_name: "debox-vscode-projx"
 image:
   base: "localhost:5000/debox-base-vscode:latest"
-security:
-  gpg_key_id: "0123456789ABCDEF..."
+storage:
+  volumes:
+    - "~/.ssh/id_ed25519_sign.pub:/home/user/.ssh/id_ed25519_sign.pub:ro"
+    - "~/.ssh/known_hosts:/home/user/.ssh/known_hosts:ro"
+    - "~/.ssh/config:/home/user/.ssh/config:ro"
+    - "/run/user/1000/keyring/ssh:/run/user/1000/keyring/ssh"
+runtime:
+  default_exec: "code"
+  pids_limit: 16384
+  shm_size: "1g"
+  environment:
+    GIT_USER_NAME: "User1"
+    GIT_USER_EMAIL: "user1@example.com"
+    SSH_AUTH_SOCK: "/run/user/1000/keyring/ssh"
 lifecycle:
   post_install: |
-    git config --global user.name "User1"
-    git config --global user.email "user1@example.com"
-    # DEBOX_GPG_KEY_ID is automatically injected if security.gpg_key_id is set
-    if [ -n "$DEBOX_GPG_KEY_ID" ]; then
-      git config --global user.signingkey "$DEBOX_GPG_KEY_ID"
-      git config --global commit.gpgsign true
-    fi
+    git config --global user.name "$GIT_USER_NAME"
+    git config --global user.email "$GIT_USER_EMAIL"
+    git config --global gpg.format ssh
+    git config --global user.signingkey "$HOME/.ssh/id_ed25519_sign.pub"
+    git config --global commit.gpgsign true
+    echo "$GIT_USER_EMAIL $(cat "$HOME/.ssh/id_ed25519_sign.pub")" > "$HOME/allowed_signers"
+    git config --global gpg.ssh.allowedSignersFile "$HOME/allowed_signers"
+```
+
+## 🧪 Development & Testing
+
+```bash
+# Run fast unit tests (no Podman required)
+make test
+
+# Run lightweight Podman integration tests
+make test-integration
+
+# Build Debian package locally
+make build
 ```
 
 ## ⚖️ License
 
-MIT License. See LICENSE file for details.
+MIT License. See [LICENSE](LICENSE) for details. Third-party software notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

@@ -1,7 +1,7 @@
 # debox/commands/repair_cmd.py
 
 
-from debox.core import gpg_utils, podman_utils
+from debox.core import podman_utils
 from debox.core import hash_utils
 from debox.core import container_ops
 from debox.core import desktop_integration
@@ -48,14 +48,12 @@ def repair_app(container_name: str):
             error_message="Error removing container instance"
         ):
             container_ops.remove_container_instance(container_name)
-            gpg_utils.remove_gpg_context(container_name)
 
         with run_step(
             spinner_message="Creating new container instance...",
             success_message="-> Container instance created.",
             error_message="Error creating container instance"
         ):
-            gpg_utils.setup_gpg_context(container_name, config)
             container_ops.create_container_instance(config, image_tag)
 
         with run_step(
@@ -66,14 +64,16 @@ def repair_app(container_name: str):
             desktop_integration.add_desktop_integration(config)
 
         log_debug("-> Finalizing installation state...")
+        existing_digest = hash_utils.get_image_digest(app_config_dir)
         current_hashes = hash_utils.calculate_hashes(config)
+        if existing_digest:
+            current_hashes[hash_utils.STATE_KEY_REGISTRY_DIGEST] = existing_digest
         hash_utils.save_last_applied_hashes(app_config_dir, current_hashes)
         hash_utils.set_installation_status(app_config_dir, hash_utils.STATUS_INSTALLED)
-        hash_utils.remove_needs_apply_flag(app_config_dir)
 
         log_info(f"\n✅ Repair of '{container_name}' complete!")
 
     except SystemExit:
-        pass
+        raise
     except Exception as e:
         log_error(f"Repair failed: {e}", exit_program=True)

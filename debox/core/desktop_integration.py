@@ -199,7 +199,7 @@ def add_desktop_integration(config: dict):
 
                             # Construct the new Exec line using the ABSOLUTE PATH to the alias
                             # This bypasses the need for ~/.local/bin to be in $PATH immediately
-                            local_bin_dir = Path(os.path.expanduser("~/.local/bin"))
+                            local_bin_dir = config_utils.LOCAL_BIN_DIR
                             alias_path_str = str(local_bin_dir / alias_name)
 
                             new_exec_parts = [alias_path_str] + original_args
@@ -226,6 +226,7 @@ def add_desktop_integration(config: dict):
                                 log_debug(f"    Updated {key}: {value} -> {parser.get(section_name, key)}")
 
                 # Construct final path on host using prefixed filename
+                config_utils.DESKTOP_FILES_DIR.mkdir(parents=True, exist_ok=True)
                 final_desktop_filename = f"{container_name}_{original_filename}"
                 final_desktop_path = config_utils.DESKTOP_FILES_DIR / final_desktop_filename
                 
@@ -240,12 +241,15 @@ def add_desktop_integration(config: dict):
             if icons_were_copied:
                 log_debug("-> Updating host icon cache...")
                 try: # Add try-except for robustness
-                    podman_utils.run_command(["gtk-update-icon-cache", "-f", "-t", str(Path(os.path.expanduser("~/.local/share/icons")))])
+                    podman_utils.run_command(["gtk-update-icon-cache", "-f", "-t", str(config_utils.ICONS_DIR)])
                 except Exception as cache_e:
                     log_warning(f"Failed to update icon cache: {cache_e}")
                 
             log_debug("-> Updating host desktop application database...")
-            podman_utils.run_command(["update-desktop-database", str(config_utils.DESKTOP_FILES_DIR)])
+            try:
+                podman_utils.run_command(["update-desktop-database", str(config_utils.DESKTOP_FILES_DIR)])
+            except Exception as db_e:
+                log_warning(f"Failed to update desktop database: {db_e}")
 
             log_debug(f"-> Successfully integrated {desktop_files_processed} application(s).")
             log_debug("--- Desktop Integration Complete ---")
@@ -264,7 +268,7 @@ def add_desktop_integration(config: dict):
                 log_debug("--> No commands found to create aliases for.")
         else:
             # Check PATH once before creating aliases
-            local_bin_path = str(Path(os.path.expanduser("~/.local/bin")))
+            local_bin_path = str(config_utils.LOCAL_BIN_DIR)
             current_path = os.environ.get("PATH", "")
             if local_bin_path not in current_path.split(os.pathsep):
                 log_warning(f"Directory '{local_bin_path}' is not in your PATH.")
@@ -293,7 +297,7 @@ def _create_alias_script(alias_name: str, container_name: str, base_command: str
         container_name: The name of the target container (e.g., 'debox-vscode').
         base_command: The original executable command inside the container (e.g., '/usr/share/code/code').
     """
-    local_bin_dir = Path(os.path.expanduser("~/.local/bin"))
+    local_bin_dir = config_utils.LOCAL_BIN_DIR
     local_bin_dir.mkdir(parents=True, exist_ok=True)
     alias_path = local_bin_dir / alias_name
 
@@ -332,7 +336,7 @@ def _export_icons(container_name: str, icon_names: list[str]) -> bool:
     icons_copied_count = 0
     log_debug(f"-> Starting icon export for names: {icon_names}")
 
-    user_icon_dir = Path(os.path.expanduser("~/.local/share/icons"))
+    user_icon_dir = config_utils.ICONS_DIR
     TARGET_SIZE = 256 
     fallback_base_dir = user_icon_dir / "hicolor"
     
@@ -421,7 +425,7 @@ def _export_icons(container_name: str, icon_names: list[str]) -> bool:
 
                         except Exception as img_e:
                             log_warning(f"Failed to process image {temp_path}: {img_e}")
-                            legacy_dir = Path(os.path.expanduser("~/.local/share/pixmaps"))
+                            legacy_dir = config_utils.PIXMAPS_DIR
                             legacy_dir.mkdir(parents=True, exist_ok=True)
                             final_dest_path = legacy_dir / final_icon_name
                             shutil.move(str(temp_path), str(final_dest_path))
@@ -504,8 +508,8 @@ def remove_desktop_integration(container_name: str, config: dict):
         # --- Remove icon files by prefix ---
         icon_prefix_pattern = f"{container_name}_*.*" 
         log_debug(f"-> Searching for icon files starting with '{container_name}_'...")
-        user_icon_dir = Path(os.path.expanduser("~/.local/share/icons"))
-        user_pixmap_dir = Path(os.path.expanduser("~/.local/share/pixmaps"))
+        user_icon_dir = config_utils.ICONS_DIR
+        user_pixmap_dir = config_utils.PIXMAPS_DIR
 
         # Search icons dir
         if user_icon_dir.is_dir():
@@ -530,20 +534,19 @@ def remove_desktop_integration(container_name: str, config: dict):
                         log_warning(f"-> Could not remove icon {icon_path}: {e}")
 
         # --- Remove Alias Scripts ---
-        # Note: Logic simplifies - we remove aliases found in Exec lines directly
         log_debug("-> Removing associated alias scripts...")
-        local_bin_dir = Path(os.path.expanduser("~/.local/bin"))
+        local_bin_dir = config_utils.LOCAL_BIN_DIR
+        aliases_to_remove = set(commands_found_in_desktop) | set(alias_map.values())
         
-        if not commands_found_in_desktop:
-            log_debug("--> No potential aliases identified from removed .desktop files.")
+        if not aliases_to_remove:
+            log_debug("--> No potential aliases identified for removal.")
         elif not local_bin_dir.is_dir():
             log_warning(f"--> Local bin directory not found: {local_bin_dir}.")
         else:
-            log_debug(f"--> Aliases identified for potential removal: {list(commands_found_in_desktop)}")
-            for alias_name in commands_found_in_desktop: # Now contains actual alias names
+            log_debug(f"--> Aliases identified for potential removal: {list(aliases_to_remove)}")
+            for alias_name in aliases_to_remove:
                 alias_path = local_bin_dir / alias_name
                 if alias_path.is_file():
-                    # Optional safety check: verify script content
                     log_debug(f"--> Found and removing alias script: {alias_path}")
                     try:
                         alias_path.unlink()
@@ -551,7 +554,7 @@ def remove_desktop_integration(container_name: str, config: dict):
                     except OSError as e:
                         log_warning(f"--> Could not remove alias script {alias_path}: {e}")
                 else:
-                    log_warning(f"---> Alias script not found: {alias_path}")
+                    log_debug(f"---> Alias script not found: {alias_path}")
 
 
         # --- Update Caches ---

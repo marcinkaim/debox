@@ -1,44 +1,41 @@
 # Makefile for Debox
-# Wrapper around build and release scripts
 
-.PHONY: all build push release clean install bump
+.PHONY: all build clean install bump test test-integration
 APP_NAME = debox
 BUILD_DIR = build
 SCRIPTS_DIR = scripts
+PYTEST ?= $(shell if [ -x venv/bin/python ]; then echo "venv/bin/python -m pytest"; else echo "python3 -m pytest"; fi)
 
 # Default target
 all: build
 
-# 0. Bump version manually
+# Bump version, commit, and create signed tag (uses Git SSH signing)
 # Usage: make bump TYPE=minor MSG="Feature release"
 # Types: patch, minor, major, rel
 bump:
 	@echo "--- 🆙 Bumping Version ---"
 	@bash $(SCRIPTS_DIR)/bump_version.sh $(TYPE) "$(MSG)"
 
-# 1. Build the package (includes auto-bump and signing)
+# Build the Debian package locally
 build:
 	@echo "--- 🔨 Building Package ---"
 	@bash $(SCRIPTS_DIR)/build_deb.sh
 
-# 2. Sync git repository (push commits and tags)
-push:
-	@echo "--- ☁️  Pushing to GitHub ---"
-	@bash $(SCRIPTS_DIR)/push_repo.sh
+# Run fast unit tests (no Podman required)
+test:
+	@echo "--- 🧪 Running Unit Tests ---"
+	@PYTHONPATH=. $(PYTEST) -m "not integration"
 
-# 3. Create GitHub Release and upload assets
-release:
-	@echo "--- 🚀 Publishing Release ---"
-	@bash $(SCRIPTS_DIR)/release_github.sh
-
-# Chain: Build -> Push -> Release
-publish: build push release
+# Run lightweight Podman integration tests
+test-integration:
+	@echo "--- 🐳 Running Integration Tests ---"
+	@PYTHONPATH=. $(PYTEST) -m integration
 
 # Clean build artifacts
 clean:
 	@echo "--- 🧹 Cleaning up ---"
 	@rm -rf $(BUILD_DIR)
-	@rm -f *.deb *.asc
+	@rm -f *.deb *.asc SHA256SUMS
 	@echo "Done."
 
 # Local installation for testing

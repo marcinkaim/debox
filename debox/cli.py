@@ -7,12 +7,7 @@ from pathlib import Path
 
 from debox.commands import image_cmd
 from debox.core import autocompletion
-from debox.core.autocompletion import (
-    complete_container_names, 
-    complete_config_keys, 
-    complete_boolean_values,
-    LIST_KEYS, MAP_KEYS, BOOLEAN_KEYS
-)
+from debox.core.autocompletion import complete_container_names
 from debox.core.log_utils import LogLevels, log_error, set_log_level
 from .commands import (
     install_cmd, 
@@ -20,9 +15,6 @@ from .commands import (
     list_cmd, 
     run_cmd, 
     safe_prune_cmd, 
-    configure_cmd,
-    apply_cmd,
-    network_cmd,
     reinstall_cmd,
     upgrade_cmd,
     repair_cmd,
@@ -174,92 +166,6 @@ def safe_prune(
     safe_prune_cmd.prune_resources(force)
 
 @app.command()
-def configure(
-    container_name: Annotated[str, typer.Argument(
-        help="The unique name of the container to configure.",
-        autocompletion=complete_container_names
-    )],
-    key: Annotated[str, typer.Option(
-        "--key", "-k",
-        help="The configuration key to modify (e.g., 'permissions.network').",
-        autocompletion=complete_config_keys
-    )],
-    set_value: Annotated[str, typer.Option(
-        "--set", "-s",
-        help="Set a value.",
-        autocompletion=complete_boolean_values
-    )] = None,
-    add_value: Annotated[str, typer.Option(
-        "--add",
-        help="Add a value to a list."
-    )] = None,
-    remove_value: Annotated[str, typer.Option(
-        "--remove", "-r",
-        help="Remove a value from a list."
-    )] = None,
-    map_value: Annotated[str, typer.Option(
-        "--map", "-m",
-        help="Set a key-value pair in a map."
-    )] = None,
-    unmap_key: Annotated[str, typer.Option(
-        "--unmap", "-u",
-        help="Remove a key from a map."
-    )] = None
-):
-    """
-    Modify the configuration of an installed application.
-    
-    Changes are staged and must be applied using 'debox apply'.
-    """
-    actions = {
-        'set': set_value,
-        'add': add_value,
-        'remove': remove_value,
-        'set_map': map_value,
-        'unset_map': unmap_key,
-    }
-    
-    provided_actions = [(action, value) for action, value in actions.items() if value is not None]
-
-    if not key:
-        log_error("Option '--key' / '-k' is required.", exit_program=True)
-        
-    if not provided_actions:
-        log_error("You must provide an action: --set, --add, --remove, --map, or --unmap.", exit_program=True)
-        
-    if len(provided_actions) > 1:
-        log_error(f"Actions are mutually exclusive. You provided: {', '.join([a[0] for a in provided_actions])}", exit_program=True)
-
-    action_name, value = provided_actions[0]
-
-    # Basic validation
-    if key in LIST_KEYS and action_name not in ("add", "remove"):
-        log_error(f"Action '--{action_name}' is invalid for list key '{key}'. Use --add or --remove.", exit_program=True)
-    if key in MAP_KEYS and action_name not in ("set_map", "unset_map"):
-        log_error(f"Action '--{action_name}' is invalid for map key '{key}'. Use --map or --unmap.", exit_program=True)
-    if key in BOOLEAN_KEYS and action_name != "set":
-        log_error(f"Action '--{action_name}' is invalid for boolean/simple key '{key}'. Use --set.", exit_program=True)
-    if action_name == "unmap": 
-        action_name = "unset_map"
-    
-    configure_cmd.configure_app(container_name, key, value, action_name)
-    
-@app.command()
-def apply(
-    container_name: Annotated[str, typer.Argument(
-        help="The unique name of the container to apply changes to.",
-        autocompletion=complete_container_names
-    )]
-):
-    """
-    Apply pending configuration changes.
-    
-    Detects changes made by 'debox configure' and rebuilds the image or recreates 
-    the container as necessary.
-    """
-    apply_cmd.apply_changes(container_name)
-
-@app.command()
 def upgrade(
     container_name: Annotated[str, typer.Argument(
         help="The unique name of the container to upgrade.",
@@ -276,33 +182,6 @@ def upgrade(
 
 
 # --- Subcommand Groups ---
-
-network_app = typer.Typer(help="Manage container network connectivity.")
-app.add_typer(network_app, name="network")
-
-@network_app.command("allow")
-def network_allow(
-    container_name: Annotated[str, typer.Argument(
-        help="The unique name of the container.",
-        autocompletion=complete_container_names
-    )]
-):
-    """
-    Enable network access for an application (recreates container).
-    """
-    network_cmd.allow_network(container_name)
-
-@network_app.command("deny")
-def network_deny(
-    container_name: Annotated[str, typer.Argument(
-        help="The unique name of the container.",
-        autocompletion=complete_container_names
-    )]
-):
-    """
-    Disable network access for an application (recreates container).
-    """
-    network_cmd.deny_network(container_name)
 
 system_app = typer.Typer(help="Manage the debox system environment.")
 app.add_typer(system_app, name="system")

@@ -13,11 +13,10 @@ from typing import Dict, Any, Optional
 from debox.core.log_utils import log_debug, log_error, log_warning
 
 # Define the sections we care about hashing
-SECTIONS_TO_HASH = ['image', 'storage', 'runtime', 'integration', 'permissions', 'security']
+SECTIONS_TO_HASH = ['image', 'storage', 'runtime', 'integration', 'permissions']
 
 # --- Constants for state files ---
 STATE_FILE_NAME = ".last_applied_state.json"
-FLAG_FILE_NAME = ".needs_apply"
 STATUS_FILE_NAME = ".installation_status"
 
 # --- Constants for status ---
@@ -43,19 +42,11 @@ def _calculate_section_hash(section_data: Any) -> str:
 def calculate_hashes(config: dict) -> Dict[str, str]:
     """
     Calculates hashes for key configuration sections to detect changes.
-    Splits integration into 'full' and 'critical' to optimize apply logic.
     """
     hashes = {}
     
-    for section in ['image', 'storage', 'runtime', 'permissions', 'security']:
+    for section in SECTIONS_TO_HASH:
         hashes[section] = _calculate_section_hash(config.get(section, {}))
-    
-    int_conf = config.get('integration', {})
-    
-    hashes['integration'] = _calculate_section_hash(int_conf)
-    
-    critical_data = {'desktop_integration': int_conf.get('desktop_integration', True)}
-    hashes['integration_critical'] = _calculate_section_hash(critical_data)
 
     return hashes
 
@@ -97,27 +88,6 @@ def remove_last_applied_hashes(app_config_dir: Path):
             state_file.unlink()
         except Exception as e:
             log_warning(f"Could not remove state file {state_file}: {e}")
-
-def create_needs_apply_flag(app_config_dir: Path):
-    """
-    Creates the .needs_apply flag file to signal a configuration change.
-    """
-    try:
-        (app_config_dir / FLAG_FILE_NAME).touch()
-        log_debug(f"-> Flagged '{app_config_dir.name}' as needing apply.")
-    except Exception as e:
-        log_warning(f"Could not create .needs_apply flag: {e}")
-        
-def remove_needs_apply_flag(app_config_dir: Path):
-    """
-    Removes the .needs_apply flag file after changes are applied.
-    """
-    flag_file = app_config_dir / FLAG_FILE_NAME
-    if flag_file.is_file():
-        try:
-            flag_file.unlink()
-        except Exception as e:
-            log_warning(f"Could not remove .needs_apply flag: {e}")
 
 def get_installation_status(app_config_dir: Path) -> str:
     """

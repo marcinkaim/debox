@@ -1,8 +1,0 @@
-# tests/test-image.yml
-version: 1
-image_name: "debox-test-image"
-
-image:
-  base: "debian:stable-slim"
-  repositories: []
-  packages: []

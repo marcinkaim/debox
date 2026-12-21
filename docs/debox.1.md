@@ -2,8 +2,8 @@
 title: DEBOX
 section: 1
 header: Debox Manual
-footer: Debox 0.1.0
-date: December 2025
+footer: Debox 0.6.0
+date: December 2026
 ...
 
 # NAME
@@ -42,8 +42,8 @@ It manages the entire lifecycle of an application: building images, creating con
 ## Core Commands
 
 **install** [CONTAINER_NAME] [--config FILE]
-:   Install a new application or repair an existing one.
-If CONTAINER_NAME is provided without --config, it attempts to reinstall/repair from the existing configuration.
+:   Install a new application or re-install a previously removed application from its saved configuration.
+If CONTAINER_NAME is provided without --config, it installs using the existing saved configuration.
 If --config is provided, it performs a fresh installation using that file.
 
 **remove** CONTAINER_NAME [--purge]
@@ -52,7 +52,7 @@ By default, the configuration directory and isolated home directory are preserve
 Use --purge to delete everything, including user data and the backup image in the registry.
 
 **list**
-:   List all installed applications, their container status, configuration status, and base image.
+:   List all installed applications, their container status, and base image.
 
 **run** CONTAINER_NAME [ARGS]...
 :   Launch an application inside its container.
@@ -69,42 +69,8 @@ This command automatically handles starting/stopping the container and TTY alloc
 **repair** CONTAINER_NAME
 :   Quickly repair an installation by recreating the container instance and re-applying desktop integration. Does not rebuild the image.
 
-## Configuration Commands
-
-**configure** CONTAINER_NAME --key KEY [ACTION_OPTION VALUE]
-:   Modify the configuration for an installed application. Changes are staged and require debox apply to take effect.
-
-Options:
-
-**--key**, **-k** *KEY*
-:   The configuration key to modify (e.g., `permissions.network`, `image.packages`).
-
-**--set**, **-s** *VALUE*
-:   Set a simple value (string or boolean).
-
-**--add** *VALUE*
-:   Add a value to a list.
-
-**--remove**, **-r** *VALUE*
-:   Remove a value from a list.
-
-**--map**, **-m** *KEY=VALUE*
-:   Set a key-value pair in a dictionary/map.
-
-**--unmap**, **-u** *KEY*
-:   Remove a key from a dictionary/map.
-
-
-**apply** CONTAINER_NAME
-:   Apply pending configuration changes made by configure. Automatically detects what needs to be done (rebuild image, recreate container, or just re-integrate).
-
-## Network Commands
-
-**network** allow CONTAINER_NAME
-:   Enable network access for the container (requires container recreation).
-
-**network** deny CONTAINER_NAME
-:   Disable network access for the container (requires container recreation).
+**safe-prune** [-f | --force]
+:   Clean up unused Podman resources (dangling images, stopped containers, unused networks and volumes) while preserving resources labeled `debox.managed=true`.
 
 ## Image & Registry Commands
 
@@ -136,6 +102,11 @@ Options:
 
 # FILES
 
+Debox respects `XDG_CONFIG_HOME` (default `~/.config`) and `XDG_DATA_HOME` (default `~/.local/share`).
+
+~/.config/debox/debox.conf
+:   Global Debox configuration (local registry host, port, and container name).
+
 ~/.config/debox/apps/
 :   Directory containing configuration and state for installed applications.
 
@@ -165,24 +136,15 @@ Run Firefox:
 debox run debox-firefox
 ```
 
-Disable network access for an app:
-
-```bash
-debox network deny debox-firefox
-```
-
-Add a package to an existing app:
-
-```bash
-debox configure debox-firefox --key image.packages --add htop
-debox apply debox-firefox
-```
-
 Reinstall VS Code using a fresh config:
 
 ```bash
 debox reinstall debox-vscode --config new-config.yml
 ```
+
+# SEE ALSO
+
+debox.yml(5)
 
 # AUTHOR
 

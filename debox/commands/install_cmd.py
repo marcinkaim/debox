@@ -5,7 +5,7 @@ from pathlib import Path
 import os
 from typing import Optional
 
-from debox.core import config_utils, gpg_utils, lifecycle, podman_utils, registry_utils
+from debox.core import config_utils, lifecycle, podman_utils, registry_utils
 from debox.core import desktop_integration
 from debox.core import container_ops
 from debox.core import hash_utils
@@ -60,9 +60,11 @@ def install_app(container_name: Optional[str], config_path: Optional[Path]):
                 log_info(f"Application '{final_container_name}' is already installed with an identical configuration.")
                 return
             else:
-                log_error(f"Application '{final_container_name}' is installed, but the provided config is different." + 
-                          "\n   To apply changes, use: 'debox configure ...' and 'debox apply ...'" +
-                          "\n   To force reinstall with this file, run: 'debox remove {final_container_name}' and then 'debox install ...'", exit_program=True)
+                log_error(
+                    f"Application '{final_container_name}' is installed, but the provided config is different."
+                    f"\n   To reinstall with this configuration, run: 'debox reinstall {final_container_name} --config {config_path}'",
+                    exit_program=True
+                )
         else:
             if existing_config_exists:
                 log_info(f"-> Overwriting existing (but not installed) configuration for '{final_container_name}'.")
@@ -159,7 +161,6 @@ def install_app(container_name: Optional[str], config_path: Optional[Path]):
     container_ops.remove_container_instance(final_container_name)
     
     with run_step(f"Creating container '{final_container_name}'...", "-> Container created successfully.", "Error creating container"):
-        gpg_utils.setup_gpg_context(final_container_name, config)
         container_ops.create_container_instance(config, image_tag)
     
     with run_step("Applying desktop integration...", "-> Desktop integration applied.", "Error during desktop integration"):
@@ -182,7 +183,6 @@ def install_app(container_name: Optional[str], config_path: Optional[Path]):
         if image_digest:
             hash_utils.save_image_digest(app_config_dir, image_digest)
         hash_utils.set_installation_status(app_config_dir, hash_utils.STATUS_INSTALLED)
-        hash_utils.remove_needs_apply_flag(app_config_dir)
         log_debug("-> Installation state finalized.")
     except Exception as e:
         log_warning(f"Could not finalize installation state: {e}")

@@ -10,10 +10,13 @@ import os
 import locale
 import getpass
 
-from debox.core import gpg_utils, registry_utils
+from debox.core import registry_utils
 from debox.core.log_utils import log_debug, log_error, log_warning
 from . import podman_utils
 from . import config_utils
+
+DEFAULT_PIDS_LIMIT = 16384
+DEFAULT_SHM_SIZE = "1g"
 
 def _generate_containerfile(config: dict, host_user: str, host_uid: int, host_locale: str) -> str:
     """
@@ -86,7 +89,7 @@ def _generate_containerfile(config: dict, host_user: str, host_uid: int, host_lo
             repo_counter += 1
 
     # Handle package installation
-    packages_to_install = image_cfg.get('packages', [])
+    packages_to_install = list(image_cfg.get('packages', []))
 
     if desktop_integration_enabled and host_opener_enabled:
         if "libglib2.0-bin" not in packages_to_install:
@@ -171,6 +174,32 @@ def _generate_podman_flags(config: dict) -> list[str]:
     flags.extend(["--label", f"debox.app.name={config.get('app_name', 'unknown')}"])
     flags.extend(["--label", f"debox.container.name={container_name}"])
     
+    # --- Init & Resource Limits ---
+    flags.append("--init")
+
+    raw_pids_limit = runtime_cfg.get('pids_limit', DEFAULT_PIDS_LIMIT)
+    if (
+        isinstance(raw_pids_limit, bool)
+        or not isinstance(raw_pids_limit, int)
+        or raw_pids_limit < -1
+        or raw_pids_limit == 0
+    ):
+        log_warning(f"Invalid 'runtime.pids_limit' value '{raw_pids_limit}'. Falling back to default ({DEFAULT_PIDS_LIMIT}).")
+        pids_limit = DEFAULT_PIDS_LIMIT
+    else:
+        pids_limit = raw_pids_limit
+    flags.extend(["--pids-limit", str(pids_limit)])
+    log_debug(f"     - PIDs Limit: {pids_limit}")
+
+    raw_shm_size = runtime_cfg.get('shm_size', DEFAULT_SHM_SIZE)
+    if not isinstance(raw_shm_size, str) or not raw_shm_size.strip():
+        log_warning(f"Invalid 'runtime.shm_size' value '{raw_shm_size}'. Falling back to default ({DEFAULT_SHM_SIZE}).")
+        shm_size = DEFAULT_SHM_SIZE
+    else:
+        shm_size = raw_shm_size.strip()
+    flags.extend(["--shm-size", shm_size])
+    log_debug(f"     - SHM Size: {shm_size}")
+
     # --- User Namespaces ---
     flags.append("--userns=keep-id") 
 
@@ -332,34 +361,6 @@ def _generate_podman_flags(config: dict) -> list[str]:
                 log_warning(f"     - Invalid volume format: '{volume}'. Skipping.")
     else:
         log_debug("     - Additional Volumes: None")
-
-    # --- Security / GPG Section ---
-    security_cfg = config.get('security', {})
-    gpg_key_id = security_cfg.get('gpg_key_id')
-    
-    if gpg_key_id:
-        log_debug("   Applying Security settings:")
-
-        flags.extend(["-e", f"DEBOX_GPG_KEY_ID={gpg_key_id}"])
-        log_debug(f"     - Env: Injected DEBOX_GPG_KEY_ID={gpg_key_id}")
-        
-        gpg_context_path = gpg_utils.get_gpg_context_dir(container_name)
-        
-        if gpg_context_path.is_dir():
-            # Mount as ~/.gnupg for the user inside container
-            # Since we use --userns=keep-id, the user inside is the same as outside
-            # Assuming standard home location /home/$USER
-            import getpass
-            container_user_home = f"/home/{getpass.getuser()}"
-            container_gpg_path = f"{container_user_home}/.gnupg"
-            
-            # Use :Z to allow SELinux/AppArmor access if needed, strict mapping
-            mount_flag = f"{gpg_context_path}:{container_gpg_path}:Z"
-            flags.extend(["-v", mount_flag])
-            
-            log_debug(f"     - GPG Context: Mounted isolated keyring for key {gpg_key_id}")
-        else:
-            log_warning(f"     - GPG Context configured but directory missing: {gpg_context_path}")
 
     log_debug("-> Finished applying configuration flags.")
     return flags

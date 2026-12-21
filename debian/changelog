@@ -1,3 +1,12 @@
+debox (0.6.0-1) trixie; urgency=medium
+
+  * Add container --init, configurable pids_limit (16384) and shm_size
+    (1g); remove apply/configure/network commands and GPG commit
+    signing; add lightweight pytest suite, container-compatible remote
+    Podman support, and GitHub Actions CI/release workflows.
+
+ -- Marcin Kaim <9829098+marcinkaim@users.noreply.github.com>  Mon, 21 Dec 2026 07:58:42 +0000
+
 debox (0.5.5-1) trixie; urgency=medium
 
   * Minor changes (Auto-bump during build).

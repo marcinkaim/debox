@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dpkg-dev \
+            pandoc \
+            python3 \
+            python3-pytest \
+            python3-typer \
+            python3-rich \
+            python3-yaml \
+            python3-requests \
+            python3-pil
+
+      - name: Validate tag matches debian/changelog
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          CHANGELOG_VERSION="$(dpkg-parsechangelog -S Version)"
+          echo "Tag version:       ${TAG_VERSION}"
+          echo "Changelog version: ${CHANGELOG_VERSION}"
+          if [ "$TAG_VERSION" != "$CHANGELOG_VERSION" ]; then
+            echo "Error: Git tag (${GITHUB_REF_NAME}) does not match debian/changelog (${CHANGELOG_VERSION})."
+            exit 1
+          fi
+
+      - name: Run unit tests
+        run: PYTHONPATH=. pytest -m "not integration" -v
+
+      - name: Build .deb package
+        run: ./scripts/build_deb.sh
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(dpkg-parsechangelog -S Version)"
+          DEB_FILE="debox_${VERSION}_all.deb"
+          NOTES_FILE="$(mktemp)"
+          {
+            echo "### Changes"
+            echo ""
+            dpkg-parsechangelog -S Changes
+            echo ""
+            echo "### Checksum Verification"
+            echo ""
+            echo '```bash'
+            echo "sha256sum -c SHA256SUMS"
+            echo '```'
+          } > "$NOTES_FILE"
+
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "$DEB_FILE" SHA256SUMS --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "$DEB_FILE" SHA256SUMS \
+              --title "Release ${VERSION}" \
+              --notes-file "$NOTES_FILE"
+          fi

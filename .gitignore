@@ -3,6 +3,7 @@
 # DEB package files
 *.deb
 *.deb.asc
+SHA256SUMS
 
 # --- Python Virtual Environment ---
 # This directory contains the isolated Python interpreter and libraries.

@@ -18,13 +18,22 @@ storage:
   volumes:
     - "~/Repozytoria/debox:/home/marcin/Repozytoria/debox"
     - "/run/user/1000/podman/podman.sock:/run/user/1000/podman/podman.sock"
+    # Mount SSH public keys, config, known_hosts, and host SSH agent socket:
+    # - "~/.ssh/id_ed25519_sign.pub:/home/marcin/.ssh/id_ed25519_sign.pub:ro"
+    # - "~/.ssh/id_ed25519_auth.pub:/home/marcin/.ssh/id_ed25519_auth.pub:ro"
+    # - "~/.ssh/known_hosts:/home/marcin/.ssh/known_hosts:ro"
+    # - "~/.ssh/config:/home/marcin/.ssh/config:ro"
+    # - "/run/user/1000/keyring/ssh:/run/user/1000/keyring/ssh"
 
 runtime:
   default_exec: "code"
+  pids_limit: 16384
+  shm_size: "1g"
   environment:
     CONTAINER_HOST: "unix:///run/user/1000/podman/podman.sock"
     # GIT_USER_NAME: ""
     # GIT_USER_EMAIL: ""
+    # SSH_AUTH_SOCK: "/run/user/1000/keyring/ssh"
   prepend_exec_args:
     - "--ozone-platform=wayland"
     - "--wait"
@@ -49,21 +58,13 @@ permissions:
   system_dbus: true
   devices: []
 
-# security:
-#   gpg_key_id: ""
-
 # lifecycle:
 #   post_install: |
-#     # Git configuration
+#     set -euo pipefail
 #     git config --global user.name "$GIT_USER_NAME"
 #     git config --global user.email "$GIT_USER_EMAIL"
-    
-#     # Signing configuration (if key exists)
-#     if [ -n "$DEBOX_GPG_KEY_ID" ]; then
-#         git config --global user.signingkey "$DEBOX_GPG_KEY_ID"
-#         git config --global commit.gpgsign true
-#         echo "Git GPG signing enabled for key $DEBOX_GPG_KEY_ID"
-#     else
-#         git config --global commit.gpgsign false
-#         echo "Git GPG signing disabled (no key provided)"
-#     fi
+#     git config --global gpg.format ssh
+#     git config --global user.signingkey "$HOME/.ssh/id_ed25519_sign.pub"
+#     git config --global commit.gpgsign true
+#     echo "$GIT_USER_EMAIL $(cat "$HOME/.ssh/id_ed25519_sign.pub")" > "$HOME/allowed_signers"
+#     git config --global gpg.ssh.allowedSignersFile "$HOME/allowed_signers"

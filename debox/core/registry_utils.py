@@ -51,8 +51,8 @@ def ensure_registry_running():
          log_error(f"Registry container '{registry_name}' status is '{status}' after setup attempt.", exit_program=True)
     
     log_debug("-> Verifying registry is responsive...")
-    registry_address = global_config.get_registry_address()
-    api_url = f"http://{registry_address}/v2/"
+    registry_api_address = global_config.get_registry_api_address()
+    api_url = f"http://{registry_api_address}/v2/"
     
     if needs_start:
         time.sleep(1)
@@ -130,8 +130,8 @@ def get_registry_catalog() -> List[str]:
     if not ensure_registry_running():
         raise Exception("Registry could not be started.")
         
-    registry_address = global_config.get_registry_address()
-    api_url = f"http://{registry_address}/v2/_catalog"
+    registry_api_address = global_config.get_registry_api_address()
+    api_url = f"http://{registry_api_address}/v2/_catalog"
     
     log_debug(f"Querying registry catalog: {api_url}")
     try:
@@ -147,8 +147,8 @@ def get_image_tags(image_name: str) -> List[str]:
     """
     Queries the registry's /v2/<name>/tags/list endpoint for a specific image.
     """
-    registry_address = global_config.get_registry_address()
-    api_url = f"http://{registry_address}/v2/{image_name}/tags/list"
+    registry_api_address = global_config.get_registry_api_address()
+    api_url = f"http://{registry_api_address}/v2/{image_name}/tags/list"
 
     log_debug(f"Querying tags for {image_name}: {api_url}")
     try:
@@ -174,8 +174,8 @@ def get_image_manifest_digest(image_name: str, tag: str) -> Optional[str]:
     if not ensure_registry_running():
         raise Exception("Registry could not be started.")
         
-    registry_address = global_config.get_registry_address()
-    api_url = f"http://{registry_address}/v2/{image_name}/manifests/{tag}"
+    registry_api_address = global_config.get_registry_api_address()
+    api_url = f"http://{registry_api_address}/v2/{image_name}/manifests/{tag}"
     
     headers = {
         "Accept": "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
@@ -214,8 +214,8 @@ def delete_image_manifest(image_name: str, digest: str) -> bool:
     if not ensure_registry_running():
         raise Exception("Registry could not be started.")
         
-    registry_address = global_config.get_registry_address()
-    api_url = f"http://{registry_address}/v2/{image_name}/manifests/{digest}"
+    registry_api_address = global_config.get_registry_api_address()
+    api_url = f"http://{registry_api_address}/v2/{image_name}/manifests/{digest}"
     
     log_debug(f"Sending DELETE request to {api_url}...")
     try:

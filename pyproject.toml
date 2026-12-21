@@ -11,7 +11,7 @@ build-backend = "setuptools.build_meta"
 # The name of your package as it will appear on PyPI.
 name = "debox"
 # The initial version of your project. Following Semantic Versioning is a good practice.
-version = "0.1.0"
+version = "0.6.0"
 # Your details as the author.
 authors = [
   { name = "Your Name", email = "your.email@example.com" },
@@ -56,4 +56,10 @@ debox = "debox.cli:app"
 dev = [
     "pytest",
     "pytest-mock",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: lightweight end-to-end tests requiring rootless Podman",
 ]
